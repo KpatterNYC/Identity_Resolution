@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FanDuel Identity Resolution Demo</title>
+    <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@3/dist/fp.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 40px;
+        }
+
+        input,
+        button {
+            margin: 5px;
+            padding: 8px;
+        }
+
+        .result {
+            margin-top: 20px;
+            background: #f0f0f0;
+            padding: 10px;
+            border-radius: 5px;
+        }
+
+        .alert {
+            color: red;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+    <h2>Register New FanDuel User</h2>
+    <form id="regForm">
+        <label>User ID:</label><br>
+        <input type="text" id="userId" placeholder="e.g., jane_smith_123" required><br>
+        <label>Full Name:</label><br>
+        <input type="text" id="userName" placeholder="Jane Smith" required><br>
+        <label>IP /24 subnet (optional):</label><br>
+        <input type="text" id="ipSubnet" placeholder="e.g., 192.168.1.0/24"><br>
+        <label>Phone prefix (optional):</label><br>
+        <input type="text" id="phonePrefix" placeholder="e.g., +1212555"><br>
+        <label>Banned user? (for testing)</label><br>
+        <input type="checkbox" id="bannedCheckbox"><br><br>
+        <button type="submit">Register</button>
+    </form>
+    <div id="result" class="result"></div>
+
+    <hr>
+    <h3>Check Identity Risk</h3>
+    <input type="text" id="riskUserId" placeholder="User ID">
+    <button id="checkRiskBtn">Check Risk</button>
+    <div id="riskResult" class="result"></div>
+
+    <script>
+        const fpPromise = FingerprintJS.load();
+
+        document.getElementById('regForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            // Get device fingerprint
+            const fp = await fpPromise;
+            const result = await fp.get();
+            const components = result.components;
+
+            // Build fingerprints array
+            const fingerprints = [];
+
+            if (components.canvas) {
+                fingerprints.push({ type: "canvas", hash: components.canvas.value });
+            }
+            if (components.webgl) {
+                fingerprints.push({ type: "webgl", hash: components.webgl.value });
+            }
+            if (components.fonts) {
+                // fonts value is an array – join to string
+                const fontsHash = components.fonts.value.join(",");
+                fingerprints.push({ type: "fonts", hash: fontsHash });
+            }
+            // Add audio fingerprint if available
+            if (components.audio) {
+                fingerprints.push({ type: "audio", hash: components.audio.value });
+            }
+
+            // Build identifiers
+            const identifiers = [];
+            const ipSubnet = document.getElementById('ipSubnet').value.trim();
+            if (ipSubnet) identifiers.push({ type: "ip_subnet", value: ipSubnet });
+            const phonePrefix = document.getElementById('phonePrefix').value.trim();
+            if (phonePrefix) identifiers.push({ type: "phone_prefix", value: phonePrefix });
+
+            const payload = {
+                user_id: document.getElementById('userId').value.trim(),
+                name: document.getElementById('userName').value.trim(),
+                fingerprints: fingerprints,
+                identifiers: identifiers,
+                banned: document.getElementById('bannedCheckbox').checked
+            };
+
+            const response = await fetch('/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await response.json();
+            let html = `<strong>Registration Response:</strong><br>${JSON.stringify(data, null, 2)}`;
+            if (data.alert) {
+                html = `<div class="alert">⚠️ ${data.alert}</div>` + html;
+            }
+            document.getElementById('result').innerHTML = html;
+        });
+
+        // Risk check
+        document.getElementById('checkRiskBtn').addEventListener('click', async () => {
+            const userId = document.getElementById('riskUserId').value.trim();
+            if (!userId) return;
+            const response = await fetch(`/identity-risk/${userId}`);
+            const data = await response.json();
+            document.getElementById('riskResult').innerHTML = `<strong>Risk Info:</strong><br>${JSON.stringify(data, null, 2)}`;
+        });
+    </script>
+</body>
+
+</html>

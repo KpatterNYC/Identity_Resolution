@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+networkx
+requests
+pydantic
+python-multipart
+aiofiles
+python-dotenv
+neo4j   
+APScheduler   # for batch clustering
